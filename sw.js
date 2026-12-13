@@ -1,7 +1,7 @@
 /* 우리 여행 — 오프라인에서도 앱이 열리게 해 주는 서비스 워커
  * 앱 파일은 '인터넷 먼저, 안 되면 저장본'으로, 글꼴은 저장본을 먼저 써요.
  * 구글 시트(Apps Script)와 구글맵 요청은 건드리지 않아요. */
-const CACHE = "travel-v1";
+const CACHE = "travel-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-32.png"];
 
 self.addEventListener("install", e => {
