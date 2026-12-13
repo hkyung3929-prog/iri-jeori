@@ -155,7 +155,9 @@ h1,h2,h3,h4,p{margin:0}
 .dayh .n{font-size:13px;color:var(--faint);font-weight:700}
 .night{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:-2px 2px 8px;padding:7px 11px;border-radius:10px;background:#EDE8DC;cursor:pointer}
 .night b{color:var(--ink);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list{display:grid;gap:10px}
+.list{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.list>*{min-width:0}
+.day,.route{min-width:0;max-width:100%}
 
 .item{display:flex;gap:12px;padding:13px 14px;cursor:pointer;position:relative;transition:transform .12s ease}
 .item:active{transform:scale(.99)}
@@ -837,7 +839,7 @@ function tabPlan(t) {
     if (f !== "all" && !es.length) return;
     h += '<section class="day" id="d-' + d + '"><div class="dayh"><h3>' + fmtD(d) + "</h3>" + (n > 0 && t.end && d <= t.end ? '<span class="n">' + n + "일차</span>" : "") + (d === today ? '<span class="chip today">오늘</span>' : "") + "</div>";
     if (st && f === "all") h += '<div class="night" data-act="open" data-id="' + st.id + '">🛏️ 오늘 밤 <b>' + esc(st.title) + "</b></div>";
-    else if (f === "all" && t.end && d < t.end && d >= (t.start || d) && !st) h += '<div class="night" data-act="newItem" data-trip="' + t.id + '" data-type="stay" data-date="' + d + '">🛏️ 이 날 숙소가 비어 있어요 <b style="color:var(--acc)">＋ 추가</b></div>';
+    else if (f === "all" && t.end && d < t.end && d >= (t.start || d) && !st && !itemsOf(t.id).some(i => i.type === "flight" && i.start === d && i.status !== "cancelled")) h += '<div class="night" data-act="newItem" data-trip="' + t.id + '" data-type="stay" data-date="' + d + '">🛏️ 이 날 숙소가 비어 있어요 <b style="color:var(--acc)">＋ 추가</b></div>';
     h += '<div class="list">' + (es.length ? es.map(e => e.role === "end" ? miniRow(e.it) : itemCard(e.it)).join("") : '<div class="faint" style="font-size:13px;padding:2px 4px">일정 없음</div>') + "</div></section>";
   });
   const und = (map[""] || []).filter(pass);
@@ -1697,11 +1699,16 @@ document.addEventListener("submit", async e => {
   else if (kind === "trip") saveTripForm();
   else if (kind === "connect") {
     const u = String(fd.get("url")).trim();
-    const lm = u.match(/#connect=([^\s]+)/);
-    if (lm) { // 연결 링크를 통째로 붙여넣은 경우
-      try { const o = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(lm[1]))))); await connectTo(o.u, o.k); }
-      catch (err) { toast("연결 링크가 올바르지 않아요. 다시 복사해 주세요"); }
-    } else if (!String(fd.get("key")).trim()) toast("연결 키도 넣어 주세요 (또는 연결 링크를 통째로 붙여넣기)");
+    // 연결 링크: …#connect=코드 / 카톡 등이 #을 %23으로 바꾼 것 / 코드(eyJ…)만 붙여넣은 것 모두 받아요
+    const lm = u.match(/(?:#|%23)connect(?:=|%3D)([A-Za-z0-9+/=%_-]+)/i) || u.match(/^(eyJ[A-Za-z0-9+/=%_-]+)$/);
+    if (lm) {
+      try {
+        let code = decodeURIComponent(lm[1]).replace(/-/g, "+").replace(/_/g, "/");
+        const o = JSON.parse(decodeURIComponent(escape(atob(code))));
+        await connectTo(o.u, o.k);
+      } catch (err) { toast("연결 링크가 잘렸거나 올바르지 않아요. 노트북에서 다시 복사해 주세요"); }
+    } else if (/github\.io/i.test(u)) toast("이건 앱 주소예요. 노트북 앱 설정의 '📱 다른 기기 연결 링크 복사'로 받은 링크(#connect=…가 붙은 것)를 넣어 주세요");
+    else if (!String(fd.get("key")).trim()) toast("연결 키도 넣어 주세요 (또는 연결 링크를 통째로 붙여넣기)");
     else await connectTo(u, String(fd.get("key")).trim());
   }
   else if (kind === "maps") {
