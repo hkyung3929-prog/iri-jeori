@@ -363,6 +363,7 @@ details.more[open] summary{margin-bottom:14px}
 <div id="parking" class="hide"><div id="mapHost"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="filePick" class="hide" accept="image/*,application/pdf" multiple>
+<input type="file" id="shotPick" class="hide" accept="image/*,application/pdf">
 
 <script>
 "use strict";
@@ -1046,7 +1047,7 @@ function viewToday() {
 function viewInbox() {
   let h = '<div class="top"><h1>메일함</h1><span class="sp"></span>' + syncBadge() + "</div>";
   h += '<p class="muted" style="margin:-8px 2px 14px;font-size:14px">각자 Gmail에서 찾은 예약 확인 메일이에요. <b>일정에 추가</b>를 누르면 내용이 채워진 입력 화면이 열려요.</p>';
-  h += '<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">' + (conn ? '<button class="btn pri" data-act="scan">📥 지금 메일 확인</button><button class="btn" data-act="tidy">🧹 다시 정리</button>' : "") + '<button class="btn" data-act="pasteMail">📋 메일 내용 붙여넣기</button></div>';
+  h += '<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">' + (conn ? '<button class="btn pri" data-act="scan">📥 지금 메일 확인</button><button class="btn" data-act="tidy">🧹 다시 정리</button>' : "") + '<button class="btn" data-act="pasteMail">📋 메일 내용 붙여넣기</button><button class="btn" data-act="pickShot">📷 캡처로 추가</button></div>';
   if (!conn) h += '<div class="banner info"><span>💡</span><span>구글 시트를 연결하고 Gmail 자동 읽기를 켜면, 예약 메일이 여기에 저절로 모여요.</span><a class="btn sm" href="#/settings">설정</a></div>';
   const fresh = newInbox().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   if (!fresh.length) h += '<div class="card empty"><div class="big">📭</div><h3>새로 찾은 예약 메일이 없어요</h3><p>Gmail은 30분마다 확인해요.</p></div>';
@@ -1461,10 +1462,10 @@ async function drawMap(t) {
 /* =====================================================================
  * 첨부 올리기
  * ===================================================================== */
-async function fileToPayload(file) {
+async function fileToPayload(file, maxSide) {
   if (/^image\//.test(file.type) && !/gif|svg/.test(file.type)) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
-    const max = 1800, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const max = maxSide || 1800, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas");
     c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
@@ -1539,6 +1540,7 @@ const ACT = {
   },
   clearPlace: () => { readItemForm(); Object.assign(sheetState.item, { placeId: "", lat: "", lng: "", mapsUrl: "" }); sheetState.placeQ = sheetState.item.title; sheetState.autoSearch = true; renderSheet(); },
   pickPlace: d => pickPlace(Number(d.i)),
+  pickShot: () => { if (!conn) { toast("구글 시트를 연결하면 쓸 수 있어요"); return; } $("#shotPick").click(); },
   pickFile: () => { if (!conn) { toast("구글 시트를 연결하면 첨부를 저장할 수 있어요"); return; } $("#filePick").click(); },
   rmFile: (d, e) => { e.preventDefault(); readItemForm(); sheetState.item.files.splice(Number(d.i), 1); renderSheet(); },
   gotoToday: () => { pendingScrollToday = true; },
@@ -1675,6 +1677,26 @@ document.addEventListener("submit", async e => {
   }
 });
 $("#filePick").addEventListener("change", e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) uploadFiles(fs); });
+$("#shotPick").addEventListener("change", e => { const f = (e.target.files || [])[0]; e.target.value = ""; if (f) readShot(f); });
+/* 예약 화면 캡처나 PDF를 올리면 글자를 읽어서 일정 입력 화면을 채워요 */
+async function readShot(file) {
+  if (!conn) { toast("구글 시트를 연결하면 쓸 수 있어요"); return; }
+  if (navigator.onLine === false) { toast("인터넷이 연결되면 읽을 수 있어요"); return; }
+  if (!S.trips.length) { toast("먼저 여행을 만들어 주세요"); ACT.newTrip(); return; }
+  toast("캡처에서 글자를 읽고 있어요… (10~30초)");
+  try {
+    const j = await api("readImage", await fileToPayload(file, 2600));
+    const p = j.parsed || {};
+    const it = itemFromParsed(p);
+    it.files = j.file ? [j.file] : [];
+    const q = p.title || p.address || "";
+    const r = route();
+    if (r.v === "trip" && tripById(r.id) && !p.start) it.tripId = r.id;
+    openSheet({ kind: "item", item: it, placeQ: q, autoSearch: !!(S.config.mapsKey && q) });
+    if (j.error === "no_drive") toast("Apps Script에 Drive API 서비스를 추가해야 글자를 읽을 수 있어요. 사진은 첨부해 뒀어요");
+    else toast(p.title || p.start ? "찾은 내용으로 채웠어요. 확인해 주세요" : "글자를 충분히 못 읽었어요. 사진은 첨부해 뒀으니 직접 적어 주세요");
+  } catch (e) { toast("읽지 못했어요: " + (e.message || e)); }
+}
 document.addEventListener("keydown", e => { if (e.key === "Escape" && sheetState) closeSheet(); });
 window.addEventListener("hashchange", () => {
   if (sheetState) closeSheet();
