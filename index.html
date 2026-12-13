@@ -1145,7 +1145,8 @@ async function pickPlace(i) {
   readItemForm();
   try {
     const place = pred.toPlace();
-    await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location", "googleMapsURI", "internationalPhoneNumber"] });
+    // 전화번호 필드는 더 비싼 요금 단계라 받지 않아요 (무료 한도 안에서만 쓰려고)
+    await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location"] });
     const it = sheetState.item;
     it.placeId = place.id || "";
     it.lat = place.location ? String(place.location.lat()) : "";
@@ -1153,7 +1154,6 @@ async function pickPlace(i) {
     it.address = place.formattedAddress || it.address;
     it.mapsUrl = "";
     if (!it.title) it.title = place.displayName || "";
-    if (!it.phone && place.internationalPhoneNumber) it.phone = place.internationalPhoneNumber;
     placeToken = null; sheetState.placeQ = "";
     renderSheet();
   } catch (e) { toast("장소 정보를 가져오지 못했어요"); }
