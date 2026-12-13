@@ -1,7 +1,7 @@
-/* 이리-저리 여행기록 — 오프라인에서도 앱이 열리게 해 주는 서비스 워커
- * 앱 파일은 '인터넷 먼저, 안 되면 저장본'으로, 글꼴은 저장본을 먼저 써요.
- * 구글 시트(Apps Script)와 구글맵 요청은 건드리지 않아요. */
-const CACHE = "travel-v3";
+﻿/* ?대━-?由??ы뻾湲곕줉 ???ㅽ봽?쇱씤?먯꽌???깆씠 ?대━寃???二쇰뒗 ?쒕퉬???뚯빱
+ * ???뚯씪? '?명꽣??癒쇱?, ???섎㈃ ??λ낯'?쇰줈, 湲瑗댁? ??λ낯??癒쇱? ?⑥슂.
+ * 援ш? ?쒗듃(Apps Script)? 援ш?留??붿껌? 嫄대뱶由ъ? ?딆븘?? */
+const CACHE = "travel-v4";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-32.png"];
 
 self.addEventListener("install", e => {
