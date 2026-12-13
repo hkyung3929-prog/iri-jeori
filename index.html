@@ -606,6 +606,7 @@ async function doSync(action) {
   }
   sync.busy = false;
   render();
+  if (!sync.err) autoFileInbox();
   if (sync.again) { sync.again = false; queueSync(100); }
 }
 window.addEventListener("online", () => queueSync(50));
@@ -624,7 +625,7 @@ function route() {
 }
 const tripById = id => S.trips.find(t => t.id === id);
 const itemsOf = id => S.items.filter(i => i.tripId === id);
-const newInbox = () => S.inbox.filter(r => !r.status || r.status === "new");
+const newInbox = () => S.inbox.filter(r => !r.status || r.status === "new" || r.status === "pinned");
 function sortedTrips() {
   const order = { now: 0, soon: 1, plan: 2, past: 3 };
   return S.trips.slice().sort((a, b) => {
@@ -647,6 +648,7 @@ function render() {
   $("#main").classList.toggle("narrow", r.v !== "trip");
   renderSide(r);
   renderTabbar(r);
+  parkMap();
   let html = "";
   if (r.v === "home") html = viewHome();
   else if (r.v === "today") html = viewToday();
@@ -995,6 +997,24 @@ function tabRoute(t) {
   }
   return h;
 }
+/* 예약 사이트 + 예약번호로 '같은 예약'인지 알아봐요 */
+function confKey(provider, confirm) {
+  const c = String(confirm || "").replace(/\W/g, "").toUpperCase();
+  return c.length >= 4 ? (provider || "") + "|" + c : "";
+}
+/* 새 메일 중 이미 일정에 들어가 있는 예약(예약번호가 같은 일정이 있음)은 알아서 보관함으로 옮겨요.
+   취소·변경 메일은 직접 확인해야 해서 남겨 둬요. */
+function autoFileInbox() {
+  const byKey = {}, byMail = {};
+  S.items.forEach(i => { const k = confKey(i.provider, i.confirm); if (k && i.status !== "cancelled") byKey[k] = i.id; if (i.mailId) byMail[i.mailId] = i.id; });
+  const ops = newInbox().filter(x => x.status !== "pinned").map(x => {
+    if (byMail[x.id]) return { action: "inbox", id: x.id, status: "imported", itemId: byMail[x.id] };
+    if (x.kind === "cancel" || x.kind === "change") return null;
+    const k = confKey(x.provider, x.parsed && x.parsed.confirm);
+    return k && byKey[k] ? { action: "inbox", id: x.id, status: "linked", itemId: byKey[k] } : null;
+  }).filter(Boolean);
+  if (ops.length) commitMany(ops);
+}
 function commitMany(ops) {
   const now = new Date().toISOString();
   ops.forEach(op => { if (op.item) op.item.updatedAt = now; applyOp(S, op); });
@@ -1052,10 +1072,15 @@ function viewInbox() {
   const fresh = newInbox().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   if (!fresh.length) h += '<div class="card empty"><div class="big">📭</div><h3>새로 찾은 예약 메일이 없어요</h3><p>Gmail은 30분마다 확인해요.</p></div>';
   h += fresh.map(mailCard).join("");
-  const done = S.inbox.filter(r => r.status && r.status !== "new").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const done = S.inbox.filter(r => r.status && r.status !== "new" && r.status !== "pinned").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   if (done.length) {
-    h += '<div class="sec-h">처리한 메일 <small>' + done.length + '</small><span class="sp"></span><button class="btn sm ghost" data-act="toggleDone">' + (ui.showDone ? "접기" : "펼치기") + "</button></div>";
-    if (ui.showDone) h += done.map(r => '<div class="card mail" style="opacity:.75"><div class="mh">' + mailHead(r) + '<span class="chip">' + (r.status === "imported" ? "추가함" : r.status === "updated" ? "반영함" : "무시함") + "</span></div><h3 style=\"margin-bottom:0\">" + esc(r.subject) + "</h3>" + (r.status === "dismissed" ? '<div class="acts"><button data-act="mailRestore" data-id="' + esc(r.id) + '">되돌리기</button></div>' : "") + "</div>").join("");
+    h += '<div class="sec-h">📦 보관함 <small>' + done.length + '</small><span class="sp"></span><button class="btn sm ghost" data-act="toggleDone">' + (ui.showDone ? "접기" : "펼치기") + "</button></div>";
+    if (ui.showDone) h += done.map(r => {
+      const lbl = r.status === "imported" ? "일정에 추가함" : r.status === "updated" ? "일정에 반영함" : r.status === "linked" ? "이미 일정에 있음" : "무시함";
+      const hasItem = r.itemId && S.items.some(i => i.id === r.itemId);
+      return '<div class="card mail" style="opacity:.8"><div class="mh">' + mailHead(r) + '<span class="chip">' + lbl + "</span></div><h3 style=\"margin-bottom:0\">" + esc(r.subject) + "</h3>" +
+        '<div class="acts">' + (hasItem ? '<button data-act="open" data-id="' + esc(r.itemId) + '">일정 보기</button>' : "") + (r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">Gmail ↗</a>' : "") + '<button data-act="mailRestore" data-id="' + esc(r.id) + '">확인할 메일로 되돌리기</button></div></div>';
+    }).join("");
   }
   return h;
 }
@@ -1108,7 +1133,7 @@ function viewSettings() {
     h += '<div class="kv"><span>상태</span><b>' + (sync.err ? (sync.err === "offline" ? "오프라인" : "⚠︎ " + esc(sync.err)) : "연결됨 ✓") + '</b></div><div class="kv"><span>마지막 동기화</span><span>' + (sync.last ? new Date(sync.last).toLocaleString("ko-KR") : "-") + '</span></div><div class="kv"><span>보낼 변경</span><span>' + outbox.length + "개</span></div>";
     h += '<div class="row"><button class="btn pri" data-act="syncNow">지금 동기화</button><button class="btn" data-act="copyLink">📱 다른 기기 연결 링크 복사</button>' + (c.sheetUrl ? '<a class="btn" href="' + esc(c.sheetUrl) + '" target="_blank" rel="noopener">시트 열기 ↗</a>' : "") + (c.folderUrl ? '<a class="btn" href="' + esc(c.folderUrl) + '" target="_blank" rel="noopener">첨부 폴더 ↗</a>' : "") + '<button class="btn ghost" data-act="disconnect">연결 해제</button></div>';
   } else {
-    h += '<form class="f" data-form="connect"><label class="fl"><span>웹 앱 주소</span><input class="in" name="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required></label><label class="fl"><span>연결 키</span><input class="in" name="key" placeholder="시트 메뉴 → 연결 키 보기" autocomplete="off" required></label><button class="btn pri wide" type="submit">연결하기</button></form>';
+    h += '<form class="f" data-form="connect"><label class="fl"><span>웹 앱 주소 <small class="faint">또는 연결 링크를 통째로 붙여넣기</small></span><input class="in" name="url" placeholder="https://script.google.com/…/exec 또는 …#connect=…" autocomplete="off" required></label><label class="fl"><span>연결 키 <small class="faint">(연결 링크를 붙여넣었으면 비워 두세요)</small></span><input class="in" name="key" placeholder="시트 메뉴 → 연결 키 보기" autocomplete="off"></label><button class="btn pri wide" type="submit">연결하기</button></form>';
   }
   h += "</div>";
   h += '<div class="card set"><h3>🙋 이 기기 사용자</h3><p class="muted">일정을 누가 추가했는지 기록해요.</p><div class="chips">' + names().map(n => '<label><input type="radio" name="me" data-change="me" value="' + esc(n) + '"' + (me === n ? " checked" : "") + "><span>" + esc(n) + "</span></label>").join("") + "</div></div>";
@@ -1306,10 +1331,19 @@ function saveItemForm() {
   if (it.price) it.price = String(it.price).replace(/[^\d.]/g, "");
   const isNew = !it.id;
   if (isNew) { it.id = uid("i"); it.createdBy = me || ""; }
+  if (s.mail) {
+    // 이 메일과, 같은 예약(같은 예약번호)에 대한 다른 메일까지 보관함으로 옮겨요
+    const src = S.inbox.find(x => x.id === s.mail);
+    const keys = [confKey(src && src.provider, src && src.parsed && src.parsed.confirm), confKey(it.provider, it.confirm)].filter(Boolean);
+    const sib = newInbox().filter(x => x.id !== s.mail && x.kind !== "cancel" && keys.includes(confKey(x.provider, x.parsed && x.parsed.confirm)));
+    closeSheet();
+    commitMany([{ action: "saveItem", item: it }, { action: "inbox", id: s.mail, status: s.mailMode || "imported", itemId: it.id }]
+      .concat(sib.map(x => ({ action: "inbox", id: x.id, status: "linked", itemId: it.id }))));
+    toast((isNew ? "추가했어요" : "저장했어요") + " · 메일은 보관함으로 옮겼어요" + (sib.length ? " (같은 예약 메일 " + sib.length + "개 포함)" : ""));
+    return;
+  }
   commit({ action: "saveItem", item: it });
-  if (s.mail) commit({ action: "inbox", id: s.mail, status: s.mailMode || "imported", itemId: it.id });
   toast(isNew ? "추가했어요" : "저장했어요");
-  if (s.mail) { closeSheet(); return; }
   openSheet({ kind: "detail", id: it.id });
 }
 
@@ -1393,9 +1427,18 @@ function loadMaps() {
   });
   return gmPromise;
 }
+/* 지도 상자는 하나만 만들어 두고 계속 옮겨 다녀요. 화면을 다시 그리기 전에 꼭 대기 칸(#parking)으로 빼 둬야
+   함께 지워지지 않아요 (지워지면 지도가 사라지고 'null'이 보였어요) */
+let _mapHost = null;
+function mapHostEl() {
+  if (!_mapHost) _mapHost = document.getElementById("mapHost");
+  if (!_mapHost) { _mapHost = document.createElement("div"); _mapHost.id = "mapHost"; $("#parking").appendChild(_mapHost); gmap = null; }
+  return _mapHost;
+}
+function parkMap() { const h = mapHostEl(); if (h.parentNode !== $("#parking")) $("#parking").appendChild(h); }
 function placeMap() {
   const slot = $("[data-map-slot]");
-  const host = $("#mapHost");
+  const host = mapHostEl();
   if (!slot) { $("#parking").appendChild(host); return; }
   const r = route();
   const t = tripById(r.id);
@@ -1416,7 +1459,7 @@ async function drawMap(t) {
   await loadMaps();
   const { Map } = await google.maps.importLibrary("maps");
   const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
-  const host = $("#mapHost");
+  const host = mapHostEl();
   if (!gmap) {
     gmap = new Map(host, { mapId: S.config.mapId || "DEMO_MAP_ID", center: { lat: -8.45, lng: 115.2 }, zoom: 9, gestureHandling: "greedy", mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: true });
     gmap.addListener("click", () => { if (mapSel) { mapSel = ""; placeMap(); } });
@@ -1577,7 +1620,7 @@ const ACT = {
     toast("'" + base.title + "'을(를) 취소됨으로 표시했어요");
   },
   mailDismiss: d => { commit({ action: "inbox", id: d.id, status: "dismissed" }); toast("무시했어요"); },
-  mailRestore: d => { commit({ action: "inbox", id: d.id, status: "new" }); },
+  mailRestore: d => { commit({ action: "inbox", id: d.id, status: "pinned", itemId: "" }); toast("확인할 메일로 되돌렸어요"); },
   toggleDone: () => { ui.showDone = !ui.showDone; store.set(LS.ui, ui); render(); },
   sample: () => addSample(),
   copyLink: () => {
@@ -1652,7 +1695,15 @@ document.addEventListener("submit", async e => {
   const fd = new FormData(f);
   if (kind === "item") saveItemForm();
   else if (kind === "trip") saveTripForm();
-  else if (kind === "connect") await connectTo(String(fd.get("url")).trim(), String(fd.get("key")).trim());
+  else if (kind === "connect") {
+    const u = String(fd.get("url")).trim();
+    const lm = u.match(/#connect=([^\s]+)/);
+    if (lm) { // 연결 링크를 통째로 붙여넣은 경우
+      try { const o = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(lm[1]))))); await connectTo(o.u, o.k); }
+      catch (err) { toast("연결 링크가 올바르지 않아요. 다시 복사해 주세요"); }
+    } else if (!String(fd.get("key")).trim()) toast("연결 키도 넣어 주세요 (또는 연결 링크를 통째로 붙여넣기)");
+    else await connectTo(u, String(fd.get("key")).trim());
+  }
   else if (kind === "maps") {
     commit({ action: "config", config: { mapsKey: String(fd.get("mapsKey")).trim(), mapId: String(fd.get("mapId")).trim() } });
     mapErr = ""; toast(conn ? "저장했어요 · 두 기기 모두 적용돼요" : "저장했어요");
