@@ -20,7 +20,7 @@
   --r:18px; --r-sm:12px;
   --sh:0 1px 2px rgba(40,35,20,.05),0 6px 18px rgba(40,35,20,.06);
   --sh-lg:0 10px 40px rgba(20,20,10,.18);
-  --t-stay:#0E6B61; --t-flight:#2F5DA8; --t-transport:#6A55B0; --t-activity:#D07A22; --t-food:#C2475A; --t-place:#3B8B55; --t-note:#85705A; --t-other:#5F6B6A;
+  --t-stay:#0E6B61; --t-flight:#2F5DA8; --t-transport:#6A55B0; --t-activity:#D07A22; --t-food:#C2475A; --t-place:#3B8B55; --t-note:#85705A; --t-shop:#B5527A; --t-other:#5F6B6A;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
 *{box-sizing:border-box}
@@ -211,6 +211,26 @@ h1,h2,h3,h4,p{margin:0}
 img.ld{background:linear-gradient(100deg,#ECE7DC 30%,#F6F2EA 50%,#ECE7DC 70%) 0 0/300% 100%;animation:shim 1.2s linear infinite}
 img.bad{background:#ECE7DC}
 @keyframes shim{to{background-position:-150% 0}}
+/* 쇼핑 리스트: 글과 사진을 한 줄에 같이 보여요 */
+.shoplist{display:flex;flex-direction:column;gap:8px}
+.shop{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;cursor:pointer}
+.shop .ck{width:30px;height:30px;border-radius:15px;border:2px solid var(--line);background:var(--paper);flex:none;display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;padding:0}
+.shop.done .ck{background:var(--t-shop);border-color:var(--t-shop)}
+.shop .bd{flex:1;min-width:0}
+.shop b{display:block;font-size:15.5px;font-weight:750;overflow-wrap:anywhere}
+.shop .m{font-size:13px;color:var(--mute);line-height:1.45;margin-top:2px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shop .by{font-size:11.5px;color:var(--faint);font-weight:650;margin-top:3px}
+.shop.done b{text-decoration:line-through;color:var(--faint)}
+.shop.done .sph{opacity:.55}
+.shop .sph{position:relative;width:92px;height:92px;flex:none;padding:0;border:0;border-radius:12px;overflow:hidden;background:#ECE7DC}
+.shop .sph img{width:100%;height:100%;object-fit:cover;display:block}
+.shop .sph i{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:11.5px;font-weight:800;color:#fff;background:rgba(0,0,0,.55);border-radius:9px;padding:1px 7px}
+.shop .sph.add{display:grid;place-items:center;border:1.5px dashed var(--line);background:transparent;color:var(--faint);font-size:12px;font-weight:700;line-height:1.3}
+@media (min-width:700px){.shop .sph{width:110px;height:110px}}
+.shopgal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 4px}
+.shopgal button{aspect-ratio:1;padding:0;border:0;border-radius:12px;overflow:hidden;background:#ECE7DC}
+.shopgal button:only-child{grid-column:1/-1;aspect-ratio:4/3}
+.shopgal img{width:100%;height:100%;object-fit:cover;display:block}
 .album{margin-bottom:8px}
 .aday{display:flex;align-items:baseline;gap:8px;margin:14px 2px 8px}
 .aday b{font-size:15px;font-weight:800}
@@ -409,9 +429,12 @@ const TYPES = {
   food: { n: "식당", e: "🍽️", s: "예약 시간", en: "끝" },
   place: { n: "가볼 곳", e: "📍", s: "가는 날", en: "끝" },
   note: { n: "기록", e: "📝", s: "날짜", en: "" },
+  shop: { n: "쇼핑", e: "🛍️", s: "", en: "" },
   other: { n: "기타", e: "📌", s: "시작", en: "끝" }
 };
-const TYPE_ORDER = ["stay", "flight", "transport", "activity", "food", "place", "other", "note"];
+const TYPE_ORDER = ["stay", "flight", "transport", "activity", "food", "place", "other", "note", "shop"];
+/* 기록 탭에만 나오는 종류 (일정·예약·지도에는 안 나와요) */
+const isLogType = i => i.type === "note" || i.type === "shop";
 const STATUS = { booked: "예약 완료", todo: "예약 필요", idea: "후보", cancelled: "취소됨" };
 const PAID = { prepaid: "결제 완료", onsite: "현장 결제", free: "무료", "": "" };
 const CURRENCIES = ["KRW", "IDR", "EUR", "USD", "GBP", "CHF", "CZK", "HUF", "PLN", "DKK", "SEK", "NOK", "JPY", "THB", "SGD", "VND"];
@@ -765,7 +788,7 @@ function tripCard(t) {
   const stays = its.filter(i => i.type === "stay" && i.status !== "cancelled").length;
   const todo = its.filter(i => i.status === "todo").length;
   const meta = [fmtRange(t.start, t.end), t.place].filter(Boolean).join(" · ");
-  const counts = [stays ? "숙소 " + stays : "", its.length ? "일정 " + its.length : "", todo ? "⚠︎ 예약 필요 " + todo : ""].filter(Boolean).join(" · ");
+  const counts = [stays ? "숙소 " + stays : "", its.filter(i => !isLogType(i)).length ? "일정 " + its.filter(i => !isLogType(i)).length : "", todo ? "⚠︎ 예약 필요 " + todo : ""].filter(Boolean).join(" · ");
   return '<a class="card tcard' + (ph.k === "past" ? " past" : "") + '" href="#/trip/' + t.id + '" style="--tc:' + esc(t.color || "#0E6B61") + '"><span class="em">' + esc(t.emoji || "✈️") + '</span><div style="min-width:0"><h3>' + esc(t.name) + '</h3><div class="meta">' + esc(meta) + "</div>" + (counts ? '<div class="meta">' + esc(counts) + "</div>" : "") + "</div>" + (ph.dd ? '<div class="dd">' + ph.dd + "<small>" + (ph.k === "now" ? "여행 중" : "") + "</small></div>" : "") + "</a>";
 }
 
@@ -774,7 +797,7 @@ function entriesOf(tripId) {
   const map = {};
   const add = (d, e) => { (map[d] = map[d] || []).push(e); };
   itemsOf(tripId).forEach(it => {
-    if (it.type === "note") return;
+    if (isLogType(it)) return;
     if (!it.start) { add("", { it, role: "main" }); return; }
     add(it.start, { it, role: "main" });
     if (it.end && it.end !== it.start) add(it.end, { it, role: "end" });
@@ -847,7 +870,7 @@ function tabPlan(t) {
   const days = tripDays(t);
   const map = entriesOf(t.id);
   const f = ui.filter;
-  const types = Array.from(new Set(itemsOf(t.id).filter(i => i.type !== "note").map(i => i.type)));
+  const types = Array.from(new Set(itemsOf(t.id).filter(i => !isLogType(i)).map(i => i.type)));
   let h = "";
   if (types.length > 1 || itemsOf(t.id).some(i => i.status === "todo")) {
     h += '<div class="filters"><button data-act="filter" data-v="all" class="' + (f === "all" ? "on" : "") + '">전체</button>' +
@@ -896,7 +919,7 @@ function tabStay(t) {
   return h;
 }
 function tabBook(t) {
-  const its = itemsOf(t.id).filter(i => i.type !== "note" && (i.provider || i.bookingUrl || i.confirm || i.price));
+  const its = itemsOf(t.id).filter(i => !isLogType(i) && (i.provider || i.bookingUrl || i.confirm || i.price));
   const todo = itemsOf(t.id).filter(i => i.status === "todo");
   let h = "";
   const tot = {};
@@ -918,9 +941,29 @@ function prow(i) {
   return '<div class="prow" data-act="open" data-id="' + i.id + '"><span style="font-size:18px">' + T.e + '</span><div class="bd"><b' + (i.status === "cancelled" ? ' style="text-decoration:line-through;color:var(--faint)"' : "") + ">" + esc(i.title) + "</b><small>" + esc([i.start ? fmtD(i.start) + (i.end && i.end !== i.start ? " – " + fmtD(i.end) : "") : "날짜 미정", i.price ? money(i.price, i.currency) : "", PAID[i.paid || ""]].filter(Boolean).join(" · ")) + "</small></div>" +
     (i.confirm ? '<button class="btn sm conf num" data-act="copy" data-v="' + esc(i.confirm) + '">#' + esc(i.confirm.length > 12 ? i.confirm.slice(0, 11) + "…" : i.confirm) + "</button>" : "") + "</div>";
 }
+/* 🛍️ 쇼핑 리스트: 살 것과 사진을 한 줄에 같이 보여요. 안 산 것 먼저, 산 건 아래로 */
+function shopSection(t) {
+  const list = itemsOf(t.id).filter(i => i.type === "shop")
+    .sort((a, b) => (a.status === "bought") - (b.status === "bought") || String(a.id).localeCompare(String(b.id)));
+  const done = list.filter(i => i.status === "bought").length;
+  let h = '<div class="sec-h">🛍️ 쇼핑 리스트 <small>' + (list.length ? done + " / " + list.length : "") + '</small><span class="sp"></span><button class="btn sm pri" data-act="newItem" data-trip="' + t.id + '" data-type="shop">＋ 살 것</button></div>';
+  if (!list.length) return h + '<div class="card empty" style="padding:22px"><div class="big">🛍️</div><p>사 와야 할 것을 적고 사진을 붙여 두세요.<br>가게에서 사진을 보여 주면 찾기 쉬워요.</p></div>';
+  h += '<div class="shoplist">' + list.map(it => {
+    const bought = it.status === "bought";
+    const imgs = (it.files || []).map((f, k) => ({ f, k })).filter(x => isImg(x.f));
+    const ph = imgs.length
+      ? '<button class="sph" data-act="viewFiles" data-id="' + it.id + '" data-i="' + imgs[0].k + '" aria-label="사진 크게 보기">' + imgTag(imgs[0].f, "s") + (imgs.length > 1 ? "<i>+" + (imgs.length - 1) + "</i>" : "") + "</button>"
+      : '<button class="sph add" data-act="editItem" data-id="' + it.id + '" aria-label="사진 붙이기">📷<br>사진</button>';
+    return '<article class="card shop' + (bought ? " done" : "") + '" data-act="open" data-id="' + it.id + '">' +
+      '<button class="ck" data-act="toggleBought" data-id="' + it.id + '" aria-label="' + (bought ? "안 산 걸로 되돌리기" : "샀어요") + '" aria-pressed="' + bought + '">' + (bought ? "✓" : "") + "</button>" +
+      '<div class="bd"><b>' + esc(it.title) + "</b>" + (it.memo ? '<div class="m">' + esc(it.memo) + "</div>" : "") + (it.createdBy ? '<div class="by">' + esc(it.createdBy) + "</div>" : "") + "</div>" + ph + "</article>";
+  }).join("") + "</div>";
+  return h;
+}
 function tabLog(t) {
   let h = '<div class="sec-h" style="margin-top:4px">여행 메모</div><textarea class="memo" data-change="tripMemo" data-id="' + t.id + '" placeholder="준비물, 환전, 유심, 꼭 먹을 것… 자유롭게 적어 두세요">' + esc(t.memo || "") + "</textarea>";
   const notes = itemsOf(t.id).filter(i => i.type === "note").sort((a, b) => (b.start || "").localeCompare(a.start || "") || (b.startTime || "").localeCompare(a.startTime || ""));
+  h += shopSection(t);
   // 📸 앨범: 이 여행 기록의 사진을 날짜별로 모아 보여요
   const photos = albumOf(t);
   h += '<div class="sec-h">📸 앨범 <small>' + photos.length + '</small><span class="sp"></span><button class="btn sm pri" data-act="quickPhotos" data-trip="' + t.id + '">＋ 사진 올리기</button></div>';
@@ -951,7 +994,7 @@ function routeDayOf(t) {
 }
 /* 그날 들르는 곳 (숙소 체크인·체크아웃은 출발/도착으로 따로 보여요) */
 function routeMiddle(t, d) {
-  const its = itemsOf(t.id).filter(i => i.start === d && i.type !== "note" && i.type !== "stay" && i.status !== "cancelled" && !(i.type === "flight" && !hasPlace(i)));
+  const its = itemsOf(t.id).filter(i => i.start === d && !isLogType(i) && i.type !== "stay" && i.status !== "cancelled" && !(i.type === "flight" && !hasPlace(i)));
   const byTime = its.slice().sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
   return its.sort((a, b) => {
     const oa = a.order !== "" && a.order != null ? Number(a.order) : 1000 + byTime.indexOf(a);
@@ -1028,7 +1071,7 @@ function tabRoute(t) {
   h += "</div>";
   h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px"><button class="btn" data-act="newItem" data-trip="' + t.id + '" data-type="place" data-date="' + d + '">＋ 이 날 갈 곳 추가</button>' +
     (mids.some(s => s.it.order !== "" && s.it.order != null) ? '<button class="btn ghost" data-act="routeReset" data-v="' + d + '">시간순으로 되돌리기</button>' : "") + "</div>";
-  const pool = itemsOf(t.id).filter(i => !i.start && i.type !== "note" && i.type !== "stay" && i.status !== "cancelled");
+  const pool = itemsOf(t.id).filter(i => !i.start && !isLogType(i) && i.type !== "stay" && i.status !== "cancelled");
   if (pool.length) {
     h += '<div class="sec-h">날짜 없는 가볼 곳 <small>' + pool.length + '</small></div><div class="list">' + pool.map(i => {
       const T = TYPES[i.type] || TYPES.other;
@@ -1177,7 +1220,7 @@ function pumpImgs() {
   }
 }
 function noCoordList(t) {
-  const no = itemsOf(t.id).filter(i => i.type !== "note" && i.type !== "flight" && !(i.lat && i.lng));
+  const no = itemsOf(t.id).filter(i => !isLogType(i) && i.type !== "flight" && !(i.lat && i.lng));
   if (!no.length) return "";
   return '<div class="sec-h nocoord">지도에 위치가 없는 일정 <small>' + no.length + '</small></div><p class="faint" style="font-size:13px;margin:-4px 2px 10px">수정 → 장소 검색으로 위치를 넣으면 지도에 핀이 생겨요.</p><div class="list">' + no.map(i => itemCard(i, { showDate: true })).join("") + "</div>";
 }
@@ -1321,8 +1364,13 @@ function sheetDetail(s) {
   const p = provOf(it);
   const trip = tripById(it.tripId);
   let h = '<div class="sh-top"><span class="sp" style="flex:1"></span><button class="x" data-act="closeSheet" aria-label="닫기">✕</button></div>';
-  h += '<div class="dt-h" style="--tc:var(--t-' + (TYPES[it.type] ? it.type : "other") + ')"><div class="ic">' + T.e + '</div><div><div class="r1"><span class="chip">' + T.n + "</span>" + (it.status ? '<span class="chip ' + (it.status === "booked" ? "acc" : it.status) + '">' + STATUS[it.status] + "</span>" : "") + "</div><h2>" + esc(it.title) + "</h2>" + (trip ? '<div class="faint" style="font-size:13px;margin-top:2px">' + esc(trip.emoji || "") + " " + esc(trip.name) + "</div>" : "") + "</div></div>";
-  if (it.start && it.type !== "note") {
+  h += '<div class="dt-h" style="--tc:var(--t-' + (TYPES[it.type] ? it.type : "other") + ')"><div class="ic">' + T.e + '</div><div><div class="r1"><span class="chip">' + T.n + "</span>" + (it.type === "shop" ? '<span class="chip' + (it.status === "bought" ? " acc" : "") + '">' + (it.status === "bought" ? "✓ 샀어요" : "살 것") + "</span>" : it.status ? '<span class="chip ' + (it.status === "booked" ? "acc" : it.status) + '">' + STATUS[it.status] + "</span>" : "") + "</div><h2>" + esc(it.title) + "</h2>" + (trip ? '<div class="faint" style="font-size:13px;margin-top:2px">' + esc(trip.emoji || "") + " " + esc(trip.name) + "</div>" : "") + "</div></div>";
+  // 쇼핑 항목은 사진을 크게 보여 줘요 (가게에서 바로 보여 줄 수 있게)
+  if (it.type === "shop") {
+    const imgs = (it.files || []).map((f, k) => ({ f, k })).filter(x => isImg(x.f));
+    if (imgs.length) h += '<div class="shopgal">' + imgs.map(x => '<button data-act="viewFiles" data-id="' + it.id + '" data-i="' + x.k + '" aria-label="사진 크게 보기">' + imgTag(x.f, imgs.length === 1 ? "l" : "s") + "</button>").join("") + "</div>";
+  }
+  if (it.start && !isLogType(it)) {
     const n = it.end && it.start ? diffDays(it.start, it.end) : 0;
     if (it.end && it.end !== it.start) h += '<div class="when2"><div>' + T.s + "<b>" + fmtD(it.start) + "</b>" + esc(it.startTime || "") + '</div><div class="mid">' + (it.type === "stay" && n ? n + "박" : "→") + "</div><div>" + (T.en || "끝") + "<b>" + fmtD(it.end) + "</b>" + esc(it.endTime || "") + "</div></div>";
     else h += '<div class="when2" style="grid-template-columns:1fr"><div>' + T.s + "<b>" + fmtD(it.start, true) + (it.startTime ? " · " + esc(it.startTime) : "") + "</b></div></div>";
@@ -1337,9 +1385,11 @@ function sheetDetail(s) {
   if (it.bookedBy) rows.push(["예약한 사람", esc(it.bookedBy)]);
   if (rows.length) h += '<div class="card dtl">' + rows.map(r => '<div class="kv"><span>' + r[0] + '</span><div class="v">' + r[1] + "</div></div>").join("") + "</div>";
   if (it.memo) h += '<div class="sec-h" style="margin-top:16px">메모</div><div class="card memo-v">' + linkify(esc(it.memo)) + "</div>";
-  if (it.files && it.files.length) h += '<div class="sec-h" style="margin-top:16px">첨부</div><div class="files">' + it.files.map(fileRow).join("") + "</div>";
+  const others = (it.files || []).map((f, k) => ({ f, k })).filter(x => !(it.type === "shop" && isImg(x.f)));
+  if (others.length) h += '<div class="sec-h" style="margin-top:16px">첨부</div><div class="files">' + others.map(x => fileRow(x.f, x.k)).join("") + "</div>";
   const mail = it.mailId ? S.inbox.find(r => r.id === it.mailId) : null;
   h += '<p class="faint" style="font-size:12px;margin:14px 2px">' + esc([it.createdBy ? it.createdBy + "님이 추가" : "", it.updatedAt ? "수정 " + new Date(it.updatedAt).toLocaleString("ko-KR") : ""].filter(Boolean).join(" · ")) + (mail && mail.link ? ' · <a href="' + esc(mail.link) + '" target="_blank" rel="noopener" style="text-decoration:underline">원본 메일</a>' : "") + "</p>";
+  if (it.type === "shop") h += '<button class="btn' + (it.status === "bought" ? "" : " pri") + '" style="width:100%;margin-top:10px" data-act="toggleBought" data-id="' + it.id + '">' + (it.status === "bought" ? "↩︎ 아직 안 샀어요" : "✓ 샀어요") + "</button>";
   h += '<div class="f-foot"><button class="btn danger" data-act="delItem" data-id="' + it.id + '">삭제</button><button class="btn" data-act="dupItem" data-id="' + it.id + '">복제</button><button class="btn pri" style="flex:1" data-act="editItem" data-id="' + it.id + '">수정</button></div>';
   return h;
 }
@@ -1354,7 +1404,7 @@ function fileRow(f, i, editable) {
 /* ---------- 일정 입력 폼 ---------- */
 function blankItem(tripId, type, date) {
   type = type || "stay";
-  return { id: "", tripId: tripId || "", type, title: "", status: type === "place" ? "idea" : type === "note" ? "" : "booked", start: date || (type === "note" ? todayISO() : ""), startTime: "", end: "", endTime: "", provider: "", bookingUrl: "", confirm: "", price: "", currency: guessCurrency(tripId), paid: "", bookedBy: me || "", address: "", placeId: "", lat: "", lng: "", mapsUrl: "", phone: "", memo: "", files: [], mailId: "", order: "" };
+  return { id: "", tripId: tripId || "", type, title: "", status: type === "place" ? "idea" : type === "note" || type === "shop" ? "" : "booked", start: date || (type === "note" ? todayISO() : ""), startTime: "", end: "", endTime: "", provider: "", bookingUrl: "", confirm: "", price: "", currency: guessCurrency(tripId), paid: "", bookedBy: me || "", address: "", placeId: "", lat: "", lng: "", mapsUrl: "", phone: "", memo: "", files: [], mailId: "", order: "" };
 }
 function guessCurrency(tripId) {
   const t = tripById(tripId);
@@ -1372,32 +1422,35 @@ function sheetItemForm(s) {
   const it = s.item;
   const T = TYPES[it.type] || TYPES.other;
   const ts = sortedTrips();
+  const isShop = it.type === "shop";
   const isNote = it.type === "note";
+  const simple = isNote || isShop; // 장소·예약 칸이 없는 종류
   const hasMaps = !!S.config.mapsKey;
-  let h = '<div class="sh-top"><h2>' + (it.id ? "일정 수정" : isNote ? "기록 쓰기" : "일정 추가") + '</h2><button class="x" data-act="closeSheet" aria-label="닫기">✕</button></div>';
+  let h = '<div class="sh-top"><h2>' + (isShop ? (it.id ? "살 것 수정" : "살 것 추가") : it.id ? "일정 수정" : isNote ? "기록 쓰기" : "일정 추가") + '</h2><button class="x" data-act="closeSheet" aria-label="닫기">✕</button></div>';
   h += '<form class="f" data-form="item" autocomplete="off">';
   if (s.mail) h += '<div class="banner info" style="margin:0"><span>📬</span><span style="font-size:13.5px">메일에서 찾은 내용으로 채웠어요. 맞는지 확인하고 저장해 주세요.</span></div>';
   h += '<div class="fl"><span>종류</span><div class="chips">' + TYPE_ORDER.map(k => '<label><input type="radio" name="type" value="' + k + '"' + (it.type === k ? " checked" : "") + ' data-change="formType"><span>' + TYPES[k].e + " " + TYPES[k].n + "</span></label>").join("") + "</div></div>";
-  h += '<label class="fl"><span>' + (isNote ? "제목" : "이름") + '</span><input class="in" name="title" value="' + esc(it.title) + '" placeholder="' + (it.type === "stay" ? "예) 알라야 리조트 우붓" : it.type === "flight" ? "예) KE629 인천 → 발리" : isNote ? "예) 우붓 첫날, 논뷰 카페" : "이름") + '" required></label>';
-  if (!isNote) {
+  h += '<label class="fl"><span>' + (isShop ? "살 것" : isNote ? "제목" : "이름") + '</span><input class="in" name="title" value="' + esc(it.title) + '" placeholder="' + (it.type === "stay" ? "예) 알라야 리조트 우붓" : it.type === "flight" ? "예) KE629 인천 → 발리" : isShop ? "예) 루왁 커피 원두 2봉지" : isNote ? "예) 우붓 첫날, 논뷰 카페" : "이름") + '" required></label>';
+  if (isShop) h += '<div class="fl"><span>사진 <small>· 상품 사진이나 캡처를 붙이면 리스트에 같이 보여요</small></span><div class="files" id="formFiles">' + (it.files || []).map((f, i) => fileRow(f, i, true)).join("") + '</div><button type="button" class="btn" data-act="pickFile">📷 사진 추가</button></div>';
+  if (!simple) {
     h += '<div class="fl"><span>장소 ' + (hasMaps ? "<small>· 구글맵에서 검색</small>" : "<small>· 구글맵 키를 넣으면 검색할 수 있어요</small>") + "</span>";
     if (it.lat && it.lng || it.placeId) h += '<div class="picked"><span>📍</span><div class="sp"><b>' + esc(it.address || it.title) + '</b><span class="faint">' + (it.lat ? esc(Number(it.lat).toFixed(4) + ", " + Number(it.lng).toFixed(4)) : "") + '</span></div><button type="button" class="btn sm ghost" data-act="clearPlace">바꾸기</button></div>';
     else if (hasMaps) h += '<input class="in" id="placeQ" placeholder="장소 이름이나 주소로 검색" value="' + esc(s.placeQ || "") + '"><div id="placeSugg"></div>';
     h += '<input class="in" name="address" value="' + esc(it.address) + '" placeholder="주소 (직접 적어도 돼요)"' + (it.lat && it.lng ? ' type="hidden"' : "") + ">";
     h += '<input class="in" name="mapsUrl" value="' + esc(it.mapsUrl) + '" placeholder="또는 구글맵 공유 링크 붙여넣기"' + (it.lat && it.lng && !it.mapsUrl ? ' type="hidden"' : "") + "></div>";
   }
-  h += '<div class="two3"><label class="fl"><span>' + (isNote ? "날짜" : T.s + " 날짜") + '</span><input class="in" type="date" name="start" value="' + esc(it.start) + '"></label><label class="fl"><span>시각</span><input class="in" type="time" name="startTime" value="' + esc(it.startTime) + '"></label></div>';
-  if (!isNote && T.en) h += '<div class="two3"><label class="fl"><span>' + T.en + ' 날짜</span><input class="in" type="date" name="end" value="' + esc(it.end) + '"></label><label class="fl"><span>시각</span><input class="in" type="time" name="endTime" value="' + esc(it.endTime) + '"></label></div>';
-  if (!isNote) {
+  if (!isShop) h += '<div class="two3"><label class="fl"><span>' + (isNote ? "날짜" : T.s + " 날짜") + '</span><input class="in" type="date" name="start" value="' + esc(it.start) + '"></label><label class="fl"><span>시각</span><input class="in" type="time" name="startTime" value="' + esc(it.startTime) + '"></label></div>';
+  if (!simple && T.en) h += '<div class="two3"><label class="fl"><span>' + T.en + ' 날짜</span><input class="in" type="date" name="end" value="' + esc(it.end) + '"></label><label class="fl"><span>시각</span><input class="in" type="time" name="endTime" value="' + esc(it.endTime) + '"></label></div>';
+  if (!simple) {
     h += '<div class="fl"><span>상태</span><div class="chips">' + Object.keys(STATUS).map(k => '<label><input type="radio" name="status" value="' + k + '"' + (it.status === k ? " checked" : "") + "><span>" + STATUS[k] + "</span></label>").join("") + "</div></div>";
     h += '<label class="fl"><span>예약 링크 <small>· 예약 확인 페이지 주소를 붙여넣으면 예약한 곳을 알아봐요</small></span><input class="in" name="bookingUrl" type="url" inputmode="url" value="' + esc(it.bookingUrl) + '" placeholder="https://…" data-input="bookingUrl"></label>';
     h += '<div class="two"><label class="fl"><span>예약한 곳</span><input class="in" name="provider" list="provList" value="' + esc(it.provider && PROV_BY[it.provider] ? PROV_BY[it.provider][1] : it.provider) + '" placeholder="자동 / 직접 입력" data-input="provider"></label><label class="fl"><span>예약번호</span><input class="in num" name="confirm" value="' + esc(it.confirm) + '" autocapitalize="characters"></label></div>';
     h += '<div class="provprev" id="provPrev"></div>';
     h += '<datalist id="provList">' + PROV.map(p => '<option value="' + esc(p[1]) + '">').join("") + "</datalist>";
   }
-  h += '<label class="fl"><span>' + (isNote ? "내용" : "메모") + '</span><textarea name="memo" placeholder="' + (isNote ? "오늘 있었던 일, 맛있었던 것…" : "조식 포함, 픽업 장소, 체크인 안내 등") + '">' + esc(it.memo) + "</textarea></label>";
-  h += '<div class="fl"><span>첨부 <small>· 바우처 캡처, e티켓 PDF, 사진</small></span><div class="files" id="formFiles">' + (it.files || []).map((f, i) => fileRow(f, i, true)).join("") + '</div><button type="button" class="btn" data-act="pickFile">📎 파일 추가</button></div>';
-  if (!isNote) {
+  h += '<label class="fl"><span>' + (isNote ? "내용" : "메모") + '</span><textarea name="memo" placeholder="' + (isShop ? "어디서 살지, 몇 개, 누구 선물인지, 가격 메모…" : isNote ? "오늘 있었던 일, 맛있었던 것…" : "조식 포함, 픽업 장소, 체크인 안내 등") + '">' + esc(it.memo) + "</textarea></label>";
+  if (!isShop) h += '<div class="fl"><span>첨부 <small>· 바우처 캡처, e티켓 PDF, 사진</small></span><div class="files" id="formFiles">' + (it.files || []).map((f, i) => fileRow(f, i, true)).join("") + '</div><button type="button" class="btn" data-act="pickFile">📎 파일 추가</button></div>';
+  if (!simple) {
     h += '<details class="more"' + (it.price || it.phone || it.paid ? " open" : "") + "><summary>＋ 금액 · 결제 · 전화 · 예약한 사람</summary><div class=\"f\">";
     h += '<div class="two3"><label class="fl"><span>금액</span><input class="in num" name="price" inputmode="decimal" value="' + esc(it.price) + '"></label><label class="fl"><span>통화</span><select name="currency">' + CURRENCIES.map(c => '<option' + (it.currency === c ? " selected" : "") + ">" + c + "</option>").join("") + "</select></label></div>";
     h += '<div class="fl"><span>결제</span><div class="chips">' + ["prepaid", "onsite", "free"].map(k => '<label><input type="radio" name="paid" value="' + k + '"' + (it.paid === k ? " checked" : "") + "><span>" + PAID[k] + "</span></label>").join("") + "</div></div>";
@@ -1721,6 +1774,13 @@ const ACT = {
     openSheet({ kind: "item", item: blankItem(d.trip || r.id || suggestTrip(""), d.type || "stay", d.date || "") });
   },
   open: d => openSheet({ kind: "detail", id: d.id }),
+  toggleBought: d => {
+    const it = S.items.find(i => i.id === d.id); if (!it) return;
+    const bought = it.status !== "bought";
+    commit({ action: "saveItem", item: Object.assign({}, it, { status: bought ? "bought" : "" }) });
+    if (sheetState && sheetState.kind === "detail" && sheetState.id === it.id) renderSheet();
+    toast(bought ? "✓ '" + it.title + "' 샀어요" : "안 산 걸로 되돌렸어요");
+  },
   editItem: d => { const it = S.items.find(i => i.id === d.id); if (it) openSheet({ kind: "item", item: JSON.parse(JSON.stringify(it)) }); },
   dupItem: d => { const it = S.items.find(i => i.id === d.id); if (!it) return; const c = JSON.parse(JSON.stringify(it)); c.id = ""; c.confirm = ""; c.files = []; c.mailId = ""; c.title += " (복사)"; openSheet({ kind: "item", item: c }); },
   delItem: d => { const it = S.items.find(i => i.id === d.id); if (!it || !confirm("'" + it.title + "'을(를) 삭제할까요?")) return; commit({ action: "deleteItem", id: it.id }); closeSheet(); toast("삭제했어요"); },
@@ -1864,7 +1924,7 @@ document.addEventListener("change", e => {
   if (k === "tripMemo") { const tr = tripById(t.dataset.id); if (tr && tr.memo !== t.value) { commit({ action: "saveTrip", trip: Object.assign({}, tr, { memo: t.value }) }); toast("메모를 저장했어요"); } }
   else if (k === "me") { me = t.value; localStorage.setItem(LS.me, me); toast(me + "님으로 설정했어요"); }
   else if (k === "gmailName") { const gn = Object.assign({}, S.config.gmailNames || {}); gn[t.dataset.email] = t.value; commit({ action: "config", config: { gmailNames: gn } }); toast("저장했어요"); }
-  else if (k === "formType") { readItemForm(); const it = sheetState.item; if (it.type === "place" && it.status === "booked" && !it.confirm) it.status = "idea"; if (it.type === "note") it.start = it.start || todayISO(); renderSheet(); }
+  else if (k === "formType") { readItemForm(); const it = sheetState.item; if (it.type === "place" && it.status === "booked" && !it.confirm) it.status = "idea"; if (it.type === "note") it.start = it.start || todayISO(); if (it.type === "shop") { if (it.status !== "bought") it.status = ""; } else if (it.status === "bought") it.status = it.type === "place" ? "idea" : "booked"; renderSheet(); }
 });
 document.addEventListener("input", e => {
   const k = e.target.dataset.input;
