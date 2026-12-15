@@ -223,14 +223,14 @@ img.bad{background:#ECE7DC}
 .shop.done b{text-decoration:line-through;color:var(--faint)}
 .shop.done .sph{opacity:.55}
 .shop .sph{position:relative;width:92px;height:92px;flex:none;padding:0;border:0;border-radius:12px;overflow:hidden;background:#ECE7DC}
-.shop .sph img{width:100%;height:100%;object-fit:cover;display:block}
+.shop .sph img{width:100%;height:100%;object-fit:contain;display:block}
 .shop .sph i{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:11.5px;font-weight:800;color:#fff;background:rgba(0,0,0,.55);border-radius:9px;padding:1px 7px}
 .shop .sph.add{display:grid;place-items:center;border:1.5px dashed var(--line);background:transparent;color:var(--faint);font-size:12px;font-weight:700;line-height:1.3}
 @media (min-width:700px){.shop .sph{width:110px;height:110px}}
 .shopgal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 4px}
 .shopgal button{aspect-ratio:1;padding:0;border:0;border-radius:12px;overflow:hidden;background:#ECE7DC}
 .shopgal button:only-child{grid-column:1/-1;aspect-ratio:4/3}
-.shopgal img{width:100%;height:100%;object-fit:cover;display:block}
+.shopgal img{width:100%;height:100%;object-fit:contain;display:block}
 .album{margin-bottom:8px}
 .aday{display:flex;align-items:baseline;gap:8px;margin:14px 2px 8px}
 .aday b{font-size:15px;font-weight:800}
@@ -252,6 +252,23 @@ img.bad{background:#ECE7DC}
 #viewer .vcap{padding:12px 16px calc(16px + var(--safe-b));font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #viewer .vcap button{padding:6px 12px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font-weight:700;font-size:13px}
 @media (hover:none){#viewer .vnav{display:none}}
+
+/* 사진 자르기 */
+#cropper{position:fixed;inset:0;z-index:310;background:#0E1211;color:#fff;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+#cropper .ct{padding:calc(14px + var(--safe-t)) 16px 12px;font-weight:750;font-size:15px;text-align:center}
+#cropper .ct small{display:block;font-weight:600;font-size:12.5px;opacity:.7;margin-top:2px}
+#cropper .ca{flex:1;min-height:0;position:relative;margin:0 16px}
+#cropper .cf{position:absolute;overflow:hidden;touch-action:none}
+#cropper .cf img{width:100%;height:100%;display:block;pointer-events:none}
+#cropper .cb{position:absolute;box-shadow:0 0 0 9999px rgba(0,0,0,.58);outline:1.5px solid #fff;outline-offset:-1.5px;cursor:move}
+#cropper .cb i{position:absolute;width:min(44px,50%);height:min(44px,50%);border:0 solid #fff}
+#cropper .cb [data-h=nw]{left:0;top:0;border-width:5px 0 0 5px;cursor:nwse-resize}
+#cropper .cb [data-h=ne]{right:0;top:0;border-width:5px 5px 0 0;cursor:nesw-resize}
+#cropper .cb [data-h=sw]{left:0;bottom:0;border-width:0 0 5px 5px;cursor:nesw-resize}
+#cropper .cb [data-h=se]{right:0;bottom:0;border-width:0 5px 5px 0;cursor:nwse-resize}
+#cropper .cx{display:flex;gap:8px;padding:14px 16px calc(16px + var(--safe-b))}
+#cropper .cx button{flex:1;height:48px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font-weight:750;font-size:14.5px}
+#cropper .cx .go{flex:1.4;background:var(--acc)}
 
 /* 지도 */
 .mapbox{position:relative;height:calc(100dvh - 300px);min-height:360px;border-radius:var(--r);overflow:hidden;background:#E8E4DA;box-shadow:var(--sh)}
@@ -291,6 +308,10 @@ img.bad{background:#ECE7DC}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:var(--tc);border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.3);display:grid;place-items:center;cursor:pointer}
 .pin span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:12px}
 .pin.sel{transform:rotate(-45deg) scale(1.25)}
+.pin.cand{background:#fff;border-color:var(--tc)}
+.pin.cand span{font-size:14px}
+.maplost{position:absolute;left:10px;top:50px;z-index:3;height:32px;padding:0 12px;border-radius:16px;background:var(--acc);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:13px;font-weight:700}
+.mapbox.short .maplost{top:10px}
 .nocoord{margin-top:14px}
 
 /* ---------- 메일함 ---------- */
@@ -497,6 +518,7 @@ let ui = Object.assign({ filter: "all", mapDay: "all", showDone: false }, store.
 let sync = { busy: false, again: false, err: "", last: store.get("tv.last", 0) };
 let sheetState = null;   // 지금 열린 시트(상세/폼)
 let mapSel = "";
+let locating = false;
 const wideMQ = matchMedia("(min-width:1180px)");
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -582,6 +604,11 @@ function coordsFromUrl(u) {
   let m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
   return m ? { lat: m[1], lng: m[2] } : null;
 }
+
+/* 후보지: 상태가 '후보'이거나 날짜를 아직 안 정한 곳. 지도에서 어느 날짜를 골라도 계속 보여요 */
+const isCand = i => !isLogType(i) && i.status !== "cancelled" && (i.status === "idea" || !i.start);
+/* 좌표가 없어서 핀이 안 생기지만, 찾아볼 단서(주소·링크·이름)는 있는 곳 */
+const needsLocate = i => !isLogType(i) && i.type !== "flight" && i.status !== "cancelled" && !(i.lat && i.lng) && (hasPlace(i) || i.type === "place" || i.type === "food");
 
 /* ---------- 돈 ---------- */
 function money(a, c) {
@@ -1071,11 +1098,16 @@ function tabRoute(t) {
   h += "</div>";
   h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px"><button class="btn" data-act="newItem" data-trip="' + t.id + '" data-type="place" data-date="' + d + '">＋ 이 날 갈 곳 추가</button>' +
     (mids.some(s => s.it.order !== "" && s.it.order != null) ? '<button class="btn ghost" data-act="routeReset" data-v="' + d + '">시간순으로 되돌리기</button>' : "") + "</div>";
+  // 이 날 들르는 곳에서 가까운 순서로 보여요
+  const far = {};
   const pool = itemsOf(t.id).filter(i => !i.start && !isLogType(i) && i.type !== "stay" && i.status !== "cancelled");
+  pool.forEach(i => { const ks = stops.map(s => kmBetween(s.it, i)).filter(k => k != null); far[i.id] = ks.length ? Math.min.apply(null, ks) : null; });
+  pool.sort((a, b) => (far[a.id] == null ? 1e9 : far[a.id]) - (far[b.id] == null ? 1e9 : far[b.id]));
+  const kmTxt = k => k == null ? "" : "동선에서 " + (k < 1 ? Math.round(k * 1000) + "m" : k.toFixed(1) + "km");
   if (pool.length) {
     h += '<div class="sec-h">날짜 없는 가볼 곳 <small>' + pool.length + '</small></div><div class="list">' + pool.map(i => {
       const T = TYPES[i.type] || TYPES.other;
-      return '<div class="prow"><span style="font-size:18px">' + T.e + '</span><div class="bd" data-act="open" data-id="' + i.id + '"><b>' + esc(i.title) + "</b><small>" + esc(i.address || (hasPlace(i) ? "" : "위치 없음")) + '</small></div><button class="btn sm" data-act="routeAdd" data-id="' + i.id + '" data-v="' + d + '">＋ ' + fmtD(d) + "에</button></div>";
+      return '<div class="prow"><span style="font-size:18px">' + T.e + '</span><div class="bd" data-act="open" data-id="' + i.id + '"><b>' + esc(i.title) + "</b><small>" + esc([kmTxt(far[i.id]), i.address || (hasPlace(i) ? "" : "위치 없음")].filter(Boolean).join(" · ")) + '</small></div><button class="btn sm" data-act="routeAdd" data-id="' + i.id + '" data-v="' + d + '">＋ ' + fmtD(d) + "에</button></div>";
     }).join("") + "</div>";
   }
   return h;
@@ -1549,6 +1581,8 @@ function saveItemForm() {
   commit({ action: "saveItem", item: it });
   toast(isNew ? "추가했어요" : "저장했어요");
   openSheet({ kind: "detail", id: it.id });
+  // 장소를 검색해서 고르지 않았어도 핀이 생기게 위치를 찾아 넣어요
+  if (needsLocate(it) && S.config.mapsKey && navigator.onLine !== false) locateItems([it]).then(r => toast(r.ok ? "지도에도 표시했어요. 위치가 맞는지 확인해 주세요" : "지도에 표시할 위치를 못 찾았어요. 수정에서 장소를 검색해 주세요"));
 }
 
 /* ---------- 여행 폼 ---------- */
@@ -1649,7 +1683,10 @@ function placeMap() {
   if (!t) return;
   let over = "";
   const dayList = tripDays(t).filter(d => itemsOf(t.id).some(i => i.lat && i.lng && (i.start === d)));
+  if (ui.mapDay !== "all" && !dayList.includes(ui.mapDay)) ui.mapDay = "all"; // 다른 여행에서 고른 날짜가 남아 있으면 전체로
   if (r.tab !== "route") over += '<div class="mapfilters"><button data-act="mapDay" data-v="all" class="' + (ui.mapDay === "all" ? "on" : "") + '">전체</button>' + dayList.map(d => '<button data-act="mapDay" data-v="' + d + '" class="' + (ui.mapDay === d ? "on" : "") + '">' + fmtD(d) + "</button>").join("") + "</div>";
+  const lost = itemsOf(t.id).filter(needsLocate).length;
+  if (lost && S.config.mapsKey && !mapErr) over += '<button class="maplost" data-act="locateAll" data-id="' + t.id + '">📍 핀 없는 곳 ' + lost + "개 위치 찾기</button>";
   const sel = mapSel ? S.items.find(i => i.id === mapSel) : null;
   if (sel) over += '<div class="mapsel">' + itemCard(sel) + "</div>";
   if (!S.config.mapsKey) over += '<div class="mapmsg"><div><b>🗺 구글맵 키가 필요해요</b>설정 → 구글맵에 API 키를 넣으면<br>이 여행의 숙소와 장소가 지도에 표시돼요.<br><br><a class="btn sm" href="#/settings">설정으로</a></div></div>';
@@ -1685,25 +1722,72 @@ async function drawMap(t) {
     its = itemsOf(t.id).filter(i => i.lat && i.lng && i.status !== "cancelled" && (ui.mapDay === "all" || i.start === ui.mapDay || (i.type === "stay" && i.start <= ui.mapDay && ui.mapDay < (i.end || i.start))))
       .sort((a, b) => ((a.start || "9") + (a.startTime || "99")).localeCompare((b.start || "9") + (b.startTime || "99")));
   }
+  // 후보지는 날짜와 상관없이 늘 같이 보여요. 화면은 그날 일정에 맞추고, 그날 핀이 없을 때만 후보지에 맞춰요
+  const onRoute = {};
+  if (isRoute || ui.mapDay !== "all") its.forEach(i => { onRoute[i.id] = 1; });
+  const main = its.filter(i => onRoute[i.id] || !isCand(i));
+  const cands = itemsOf(t.id).filter(i => i.lat && i.lng && isCand(i) && !onRoute[i.id]);
+  its = main.concat(cands);
+  const fitTo = (isRoute || ui.mapDay !== "all") && main.length ? main : its;
   const bounds = new google.maps.LatLngBounds();
   let num = 0;
   its.forEach((it, n) => {
+    const cand = n >= main.length;
     const el = document.createElement("div");
-    el.className = "pin" + (mapSel === it.id ? " sel" : "");
+    el.className = "pin" + (cand ? " cand" : "") + (mapSel === it.id ? " sel" : "");
     el.style.setProperty("--tc", "var(--t-" + (TYPES[it.type] ? it.type : "other") + ")");
-    el.innerHTML = "<span>" + (it.type === "stay" ? "🛏️" : isRoute ? ++num : n + 1) + "</span>";
+    el.innerHTML = "<span>" + (cand ? (TYPES[it.type] || TYPES.other).e : it.type === "stay" ? "🛏️" : isRoute ? ++num : n + 1) + "</span>";
     el.title = it.title;
     el.addEventListener("click", ev => { ev.stopPropagation(); mapSel = it.id; placeMap(); });
     const pos = { lat: Number(it.lat), lng: Number(it.lng) };
     gmarkers.push(new AdvancedMarkerElement({ map: gmap, position: pos, content: el, title: it.title, zIndex: mapSel === it.id ? 99 : n }));
-    bounds.extend(pos);
+    if (fitTo.includes(it)) bounds.extend(pos);
   });
   const sig = t.id + "|" + (isRoute ? "r" + rday : ui.mapDay) + "|" + its.map(i => i.id + i.lat + i.lng).join(",");
   if (mapReadyFor !== sig) {
     mapReadyFor = sig;
-    if (its.length === 1) { gmap.setCenter(bounds.getCenter()); gmap.setZoom(15); }
-    else if (its.length > 1) gmap.fitBounds(bounds, 60);
+    if (fitTo.length === 1) { gmap.setCenter(bounds.getCenter()); gmap.setZoom(15); }
+    else if (fitTo.length > 1) gmap.fitBounds(bounds, 60);
   }
+}
+/* 주소나 공유 링크, 이름만 있는 곳의 좌표를 구글맵에서 찾아요. 못 찾으면 null */
+async function locate(it) {
+  await loadMaps();
+  const { Place } = await google.maps.importLibrary("places");
+  const at = p => p && p.location ? { lat: String(p.location.lat()), lng: String(p.location.lng()), address: it.address || p.formattedAddress || "" } : null;
+  if (it.placeId) {
+    const p = new Place({ id: it.placeId });
+    await p.fetchFields({ fields: ["location", "formattedAddress"] });
+    return at(p);
+  }
+  const c = coordsFromUrl(it.mapsUrl);
+  if (c) return c;
+  let name = (String(it.mapsUrl || "").match(/\/maps\/place\/([^/@?]+)/) || [])[1] || "";
+  try { name = decodeURIComponent(name.replace(/\+/g, " ")); } catch (e) { name = ""; }
+  const trip = tripById(it.tripId);
+  const near = itemsOf(it.tripId).find(i => i.type === "stay" && i.lat && i.lng) || itemsOf(it.tripId).find(i => i.type !== "flight" && i.lat && i.lng);
+  const q = name || [it.title, it.address || (trip && trip.place) || ""].filter(Boolean).join(" ");
+  const req = { textQuery: q, fields: ["location", "formattedAddress"], language: "ko", maxResultCount: 1 };
+  if (near) req.locationBias = { lat: Number(near.lat), lng: Number(near.lng) };
+  const res = await Place.searchByText(req);
+  return at((res.places || [])[0]);
+}
+async function locateItems(list) {
+  const ops = [];
+  let fail = 0, err = "";
+  for (const it of list) {
+    try {
+      const c = await locate(it);
+      const cur = S.items.find(i => i.id === it.id);
+      if (c && cur && !(cur.lat && cur.lng)) ops.push({ action: "saveItem", item: Object.assign({}, cur, c) });
+      else if (!c) fail++;
+    } catch (e) { fail++; err = mapErr || e.message || String(e); }
+  }
+  if (ops.length) {
+    commitMany(ops);
+    if (sheetState && sheetState.kind === "detail" && ops.some(o => o.item.id === sheetState.id)) renderSheet();
+  }
+  return { ok: ops.length, fail, err };
 }
 
 /* =====================================================================
@@ -1722,6 +1806,87 @@ async function fileToPayload(file, maxSide) {
   if (file.size > 15 * 1024 * 1024) throw new Error("15MB보다 큰 파일은 올릴 수 없어요");
   const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   return { name: file.name, mime: file.type || "application/octet-stream", data };
+}
+/* 사진에서 필요한 부분만 잘라요. 자른 파일, 원본 파일, 또는 취소하면 null을 돌려줘요 */
+let cropCancel = null;
+function cropPhoto(file, label) {
+  return new Promise(done => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement("div");
+    el.id = "cropper"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "사진 자르기");
+    el.innerHTML = '<div class="ct">살 물건만 남게 잘라 주세요<small>' + esc(label || "모서리를 끌어 크기를, 안쪽을 끌어 위치를 바꿔요") + '</small></div><div class="ca"><div class="cf"><img alt=""><div class="cb"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>' +
+      '<div class="cx"><button type="button" data-c="no">취소</button><button type="button" data-c="all">원본 그대로</button><button type="button" class="go" data-c="go">자르기</button></div>';
+    const img = el.querySelector("img"), area = el.querySelector(".ca"), frame = el.querySelector(".cf"), box = el.querySelector(".cb");
+    let r = { l: .1, t: .1, r: .9, b: .9 }, drag = null, W = 1, H = 1; // 사진 크기에 대한 비율
+    const draw = () => { box.style.left = r.l * 100 + "%"; box.style.top = r.t * 100 + "%"; box.style.width = (r.r - r.l) * 100 + "%"; box.style.height = (r.b - r.t) * 100 + "%"; };
+    const fit = () => {
+      if (!img.naturalWidth) return;
+      const k = Math.min(area.clientWidth / img.naturalWidth, area.clientHeight / img.naturalHeight);
+      W = img.naturalWidth * k; H = img.naturalHeight * k;
+      frame.style.cssText = "width:" + W + "px;height:" + H + "px;left:" + (area.clientWidth - W) / 2 + "px;top:" + (area.clientHeight - H) / 2 + "px";
+      draw();
+    };
+    const end = v => { window.removeEventListener("resize", fit); document.removeEventListener("keydown", key, true); el.remove(); URL.revokeObjectURL(url); cropCancel = null; done(v); };
+    const key = e => { if (e.key === "Escape") { e.stopImmediatePropagation(); end(null); } };
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    frame.addEventListener("pointerdown", e => {
+      if (drag || !box.contains(e.target)) return;
+      e.preventDefault();
+      drag = { id: e.pointerId, h: e.target.dataset.h || "", x: e.clientX, y: e.clientY, r: Object.assign({}, r) };
+      frame.setPointerCapture(e.pointerId);
+    });
+    frame.addEventListener("pointermove", e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = (e.clientX - drag.x) / W, dy = (e.clientY - drag.y) / H, o = drag.r;
+      const mw = Math.min(1, 40 / W), mh = Math.min(1, 40 / H);
+      if (!drag.h) {
+        const x = clamp(dx, -o.l, 1 - o.r), y = clamp(dy, -o.t, 1 - o.b);
+        r = { l: o.l + x, r: o.r + x, t: o.t + y, b: o.b + y };
+      } else {
+        if (drag.h[1] === "w") r.l = clamp(o.l + dx, 0, Math.max(0, o.r - mw)); else r.r = clamp(o.r + dx, Math.min(1, o.l + mw), 1);
+        if (drag.h[0] === "n") r.t = clamp(o.t + dy, 0, Math.max(0, o.b - mh)); else r.b = clamp(o.b + dy, Math.min(1, o.t + mh), 1);
+      }
+      draw();
+    });
+    const up = e => { if (drag && e.pointerId === drag.id) drag = null; };
+    frame.addEventListener("pointerup", up); frame.addEventListener("pointercancel", up);
+    el.addEventListener("click", e => {
+      const c = e.target.dataset.c;
+      if (c === "no") end(null);
+      else if (c === "all") end(file);
+      else if (c === "go" && img.naturalWidth) {
+        const sw = (r.r - r.l) * img.naturalWidth, sh = (r.b - r.t) * img.naturalHeight, k = Math.min(1, 1800 / Math.max(sw, sh));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+        const g = cv.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(img, r.l * img.naturalWidth, r.t * img.naturalHeight, sw, sh, 0, 0, cv.width, cv.height);
+        cv.toBlob(b => { if (b) end(new File([b], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" })); else toast("자르지 못했어요. 원본 그대로를 눌러 주세요"); }, "image/jpeg", 0.92);
+      }
+    });
+    img.onload = fit;
+    img.onerror = () => end(file); // 이 기기에서 못 여는 형식이면 자르지 않고 그대로 넘겨요
+    cropCancel = () => end(null);
+    document.addEventListener("keydown", key, true);
+    window.addEventListener("resize", fit);
+    document.body.appendChild(el);
+    img.src = url;
+    el.querySelector(".go").focus();
+  });
+}
+/* 쇼핑 항목이면 사진마다 자르기 화면을 먼저 보여 줘요 */
+async function pickedFiles(files) {
+  if (!(sheetState && sheetState.item && sheetState.item.type === "shop")) return uploadFiles(files);
+  const st = sheetState, out = [];
+  const can = f => /^image\//.test(f.type) && !/gif|svg/.test(f.type);
+  const total = files.filter(can).length;
+  let n = 0;
+  for (const f of files) {
+    const x = can(f) ? await cropPhoto(f, total > 1 ? ++n + " / " + total + "번째 사진" : "") : f;
+    if (sheetState !== st) return; // 자르는 사이 입력 화면을 닫았어요
+    if (x) out.push(x);
+  }
+  if (out.length) await uploadFiles(out);
 }
 async function uploadFiles(files) {
   if (!conn) { toast("구글 시트를 연결하면 첨부를 저장할 수 있어요"); return; }
@@ -1786,6 +1951,16 @@ const ACT = {
   delItem: d => { const it = S.items.find(i => i.id === d.id); if (!it || !confirm("'" + it.title + "'을(를) 삭제할까요?")) return; commit({ action: "deleteItem", id: it.id }); closeSheet(); toast("삭제했어요"); },
   copy: d => copyText(d.v),
   filter: d => { ui.filter = d.v; store.set(LS.ui, ui); render(); },
+  locateAll: async d => {
+    if (locating) return;
+    const list = itemsOf(d.id).filter(needsLocate);
+    if (!list.length) return;
+    locating = true;
+    toast("위치를 찾고 있어요… " + list.length + "곳");
+    const r = await locateItems(list);
+    locating = false;
+    toast(r.ok ? r.ok + "곳을 지도에 표시했어요. 핀이 맞는지 확인해 주세요" + (r.fail ? " · " + r.fail + "곳은 못 찾았어요" : "") : "위치를 찾지 못했어요" + (r.err ? ": " + r.err : ". 수정에서 장소를 검색해 주세요"));
+  },
   mapDay: d => { ui.mapDay = d.v; mapSel = ""; store.set(LS.ui, ui); placeMap(); },
   routeDay: d => { ui.routeDay = d.v; mapSel = ""; store.set(LS.ui, ui); render(); },
   routeMode: d => { ui.routeMode = d.v; store.set(LS.ui, ui); render(); },
@@ -1979,7 +2154,7 @@ document.addEventListener("submit", async e => {
     } catch (err) { toast("읽지 못했어요: " + err.message); btn.disabled = false; btn.textContent = "내용 읽기"; }
   }
 });
-$("#filePick").addEventListener("change", e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) uploadFiles(fs); });
+$("#filePick").addEventListener("change", e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) pickedFiles(fs); });
 $("#shotPick").addEventListener("change", e => { const f = (e.target.files || [])[0]; e.target.value = ""; if (f) readShot(f); });
 /* 예약 화면 캡처나 PDF를 올리면 글자를 읽어서 일정 입력 화면을 채워요 */
 async function readShot(file) {
@@ -2003,6 +2178,7 @@ async function readShot(file) {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && sheetState) closeSheet(); });
 window.addEventListener("hashchange", () => {
   if (sheetState) closeSheet();
+  if (cropCancel) cropCancel();
   mapSel = "";
   window.scrollTo(0, 0);
   const r = route();
